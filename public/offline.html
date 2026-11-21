@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Fără conexiune · Proxmox Monitor</title>
+  <style>
+    :root { --bg: #f3f2ee; --fg: #0b0b0b; --fg2: #52514e; --btn: #1f66bf; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #111110; --fg: #f0efec; --fg2: #c3c2b7; } }
+    html, body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; }
+    img { width: 72px; height: 72px; border-radius: 18px; }
+    h1 { margin: 0; font-size: 22px; }
+    p { margin: 0; max-width: 34ch; color: var(--fg2); }
+    button { margin-top: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: var(--btn); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/icons/icon-192.png" alt="" width="72" height="72">
+    <h1>Fără conexiune</h1>
+    <p>Nu pot ajunge la dashboard. Verifică internetul sau VPN-ul și încearcă din nou. Mașinile tale nu sunt afectate de asta.</p>
+    <button type="button" onclick="location.reload()">Încearcă din nou</button>
+  </main>
+</body>
+</html>

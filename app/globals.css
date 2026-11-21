@@ -314,3 +314,107 @@ body {
 .num {
   font-variant-numeric: tabular-nums;
 }
+
+/* ───────── comutatoare (sunet / notificări): pornit se vede clar, nu doar din forma iconiței ───────── */
+.btn-toggle[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  color: var(--link);
+}
+
+/* ───────── telefon / ecran tactil ───────── */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+button,
+a,
+.chip,
+.tab,
+select,
+summary {
+  touch-action: manipulation; /* fără întârzierea de 300 ms și fără zoom la dublu-tap pe butoane */
+  -webkit-tap-highlight-color: transparent;
+}
+@media (pointer: coarse) {
+  /* ținte tactile de minimum ~42 px (recomandarea Apple/Google: 44) */
+  .btn {
+    min-height: 42px;
+    min-width: 42px;
+  }
+  .btn-sm {
+    min-height: 36px;
+    min-width: 36px;
+  }
+  .chip {
+    min-height: 36px;
+    padding: 0 14px;
+  }
+  .tab {
+    min-height: 44px;
+  }
+  /* 16 px: sub această valoare iPhone-ul mărește pagina singur când atingi un câmp */
+  .input,
+  textarea.input,
+  select.input {
+    min-height: 42px;
+    font-size: 16px;
+  }
+}
+
+/* meniul de pe telefon: foaie care urcă de jos */
+.sheet {
+  margin: auto 0 0 0;
+  width: 100%;
+  max-width: 100%;
+  border-radius: 18px 18px 0 0;
+  padding: 0 0 max(12px, env(safe-area-inset-bottom));
+}
+.sheet-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 20px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.sheet-item:hover,
+.sheet-item:active {
+  background: var(--surface-2);
+}
+.sheet-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (min-width: 640px) {
+  .sheet {
+    margin: auto;
+    max-width: 380px;
+    border-radius: 14px;
+    padding-bottom: 0;
+  }
+}
+
+/* vizibil doar pe telefon / doar de la tablete în sus (cu !important: .btn își setează singur display) */
+.hide-mobile {
+  display: none !important;
+}
+.show-mobile {
+  display: inline-flex;
+}
+@media (min-width: 640px) {
+  .hide-mobile {
+    display: inline-flex !important;
+  }
+  .show-mobile {
+    display: none !important;
+  }
+}

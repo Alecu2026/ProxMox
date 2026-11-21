@@ -136,3 +136,13 @@ pm2 start ecosystem.config.js && pm2 save
 
 Domeniul și HTTPS: `deploy/nginx.conf.example` (nginx → `127.0.0.1:3007`, `certbot --nginx -d <domeniu>`). Aplicația cere HTTPS (cookie `Secure`), iar nginx trebuie să
 trimită `X-Forwarded-For $remote_addr` (limitarea încercărilor de login folosește acest IP).
+
+## Aplicație pe telefon (PWA)
+
+Dashboard-ul se poate instala ca aplicație: pe Android din meniul ⋮ → „Instalează aplicația” (sau din **Meniu → Instalează aplicația** din dashboard), pe iPhone/iPad din Safari → Distribuie →
+„Adaugă pe ecranul principal”. Se deschide pe tot ecranul, cu pictogramă proprie (`public/icons/`, sursa: `icon.svg`).
+
+- `app/manifest.ts` — numele, culorile și pictogramele aplicației; `public/sw.js` — service worker (cache doar pentru fișierele statice, pagină „Fără conexiune”, notificări de sistem). **Nu** ține în cache `/api/*`: datele sunt mereu cele de acum.
+- Notificările: pe telefon merg doar prin service worker și doar pe **HTTPS**; pe iPhone doar din aplicația instalată (iOS 16.4+). Butonul de notificări arată starea reală (pornit doar dacă browserul permite) și spune ce trebuie făcut când nu merge.
+- Notificările apar cât timp aplicația e pornită sau rămâne deschisă în fundal; pentru alerte când telefonul e blocat folosește Telegram / webhook (`TELEGRAM_BOT_TOKEN`, `ALERT_WEBHOOK_URL`).
+- Pe ecrane mici antetul are doar sunet, notificări și **Meniu** (cu restul acțiunilor, scris, nu doar iconițe); ținte tactile de minimum 42 px.

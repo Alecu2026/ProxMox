@@ -4,6 +4,13 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { ExecOutcome, PowerAction } from "@/lib/maintenance";
 import type { AccountStatus } from "@/lib/accounts-types";
 import { SEV_RANK, type ActiveAlert, type AgentRecord, type Incident, type LogEvent, type ProblemsResponse, type Settings, type StateResponse } from "@/lib/types";
+import { notifSupport, showSystemNotification, useNotifPermission } from "./pwa";
+
+/** Mesaj scurt pentru utilizator după o apăsare pe un buton de tip comutator. */
+export interface Feedback {
+  text: string;
+  kind: "ok" | "error";
+}
 
 export interface Toast {
   id: number;
@@ -130,11 +137,7 @@ export function useMonitor() {
       if (lsGet("pvmon.sound") === "1") beep(worst);
       if (lsGet("pvmon.desktop") === "1" && typeof Notification !== "undefined" && Notification.permission === "granted") {
         for (const e of loud.slice(0, 3)) {
-          try {
-            new Notification(`${e.severity === "critical" ? "🔴" : "🟠"} ${e.entityName}`, { body: e.message, tag: `pvmon-${e.entityId}-${e.rule}` });
-          } catch {
-            /* ignorat */
-          }
+          void showSystemNotification(`${e.severity === "critical" ? "🔴" : "🟠"} ${e.entityName}`, e.message, { tag: `pvmon-${e.entityId}-${e.rule}`, url: `/#vm=${encodeURIComponent(e.entityId)}` });
         }
       }
     }
@@ -164,7 +167,8 @@ export function useMonitor() {
   useEffect(() => {
     let stopped = false;
     const loop = async () => {
-      if (!document.hidden) await load();
+      // în fundal nu mai citim, ca să nu consumăm degeaba; excepție: cu notificările pornite, ca să te poată anunța și când nu te uiți
+      if (!document.hidden || lsGet("pvmon.desktop") === "1") await load();
       if (!stopped) timer.current = setTimeout(loop, offline ? 3000 : intervalRef.current);
     };
     void loop();
@@ -200,21 +204,34 @@ export function useMonitor() {
   /* ── preferințe ── */
   const [soundPref] = usePref<"0" | "1">("pvmon.sound", "0", ["0", "1"]);
   const [desktopPref] = usePref<"0" | "1">("pvmon.desktop", "0", ["0", "1"]);
+  const perm = useNotifPermission();
   const prefs: Prefs = {
     sound: soundPref === "1",
-    desktop: desktopPref === "1" && typeof Notification !== "undefined" && Notification.permission === "granted",
+    // „pornit” = ai ales asta ȘI browserul chiar îți permite; altfel iconița ar minți
+    desktop: desktopPref === "1" && perm === "granted",
   };
-  const setSound = useCallback((on: boolean) => {
+  const setSound = useCallback((on: boolean): Feedback => {
     setPref("pvmon.sound", on ? "1" : "0");
     if (on) beep("error"); // gest utilizator → deblochează audio + confirmare
+    return on
+      ? { text: "Sunetul e pornit: auzi un semnal la alertele de eroare și critice.", kind: "ok" }
+      : { text: "Sunetul e oprit.", kind: "ok" };
   }, []);
-  const setDesktop = useCallback(async (on: boolean) => {
-    if (on) {
-      if (typeof Notification === "undefined") return;
-      const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-      if (perm !== "granted") return;
+  const setDesktop = useCallback(async (on: boolean): Promise<Feedback> => {
+    if (!on) {
+      setPref("pvmon.desktop", "0");
+      return { text: "Notificările sunt oprite.", kind: "ok" };
     }
-    setPref("pvmon.desktop", on ? "1" : "0");
+    const sup = notifSupport();
+    if (sup === "needs-install") return { text: "Pe iPhone/iPad notificările merg doar din aplicația instalată: Distribuie → „Adaugă pe ecranul principal”, apoi deschide aplicația de acolo.", kind: "error" };
+    if (sup === "insecure") return { text: "Notificările cer conexiune securizată. Deschide dashboard-ul pe adresa care începe cu https://.", kind: "error" };
+    if (sup === "unsupported") return { text: "Acest browser nu suportă notificări.", kind: "error" };
+    if (Notification.permission === "denied") return { text: "Notificările sunt blocate pentru acest site. Permite-le din setările browserului (lângă adresă → Permisiuni) și apasă din nou.", kind: "error" };
+    const result = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (result !== "granted") return { text: "Nu ai permis notificările, deci rămân oprite.", kind: "error" };
+    setPref("pvmon.desktop", "1");
+    const shown = await showSystemNotification("Notificările funcționează", "Primești alerte de eroare și critice. Aceasta e doar o notificare de test.", { tag: "pvmon-test" });
+    return shown ? { text: "Notificările sunt pornite. Ți-am trimis una de test.", kind: "ok" } : { text: "Notificările sunt pornite, dar telefonul nu a afișat cea de test. Verifică setările de notificări ale aplicației.", kind: "error" };
   }, []);
 
   /* ── acțiuni cu update optimist (UI instant, serverul confirmă în fundal) ── */

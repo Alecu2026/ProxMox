@@ -10,7 +10,9 @@ import { FleetCharts, type Bucket } from "./FleetCharts";
 import { LogPanel } from "./LogPanel";
 import { HelpDialog, IncidentsPanel, InfraPanel, Meter, SettingsModal } from "./Panels";
 import { ProblemsPanel, type ProblemHandlers } from "./Problems";
-import { clearHash, useEvents, useIncidents, useMonitor, useAccount, useAgents, usePref, useProblems, useSelectedFromHash } from "./useMonitor";
+import { clearHash, useEvents, useIncidents, useMonitor, useAccount, useAgents, usePref, useProblems, useSelectedFromHash, type Feedback } from "./useMonitor";
+import { MobileMenu, type MenuItem } from "./MobileMenu";
+import { promptInstall, useInstall } from "./pwa";
 import { Ago, Empty, Icon, ICONS, SEV_COLOR, SevBadge, SevIcon, Skeleton, Sparkline, StatusPill } from "./ui";
 
 type Tab = "machines" | "infra" | "alerts" | "log" | "incidents";
@@ -140,6 +142,8 @@ export default function Dashboard() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [secOpen, setSecOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const install = useInstall();
   const { account, reload: reloadAccount } = useAccount();
   const [nag, setNag] = usePref<"1" | "0">("pvmon.2fa-nag", "1", ["1", "0"]);
   const [theme, setTheme] = usePref<"auto" | "light" | "dark">("pvmon.theme", "auto", ["auto", "light", "dark"]);
@@ -229,6 +233,19 @@ export default function Dashboard() {
   const sel = selected ? state?.entities.find((e) => e.id === selected) : undefined;
   const settings = state?.settings;
 
+  // fiecare apăsare pe un comutator dă un răspuns vizibil (mai ales pe telefon, unde textul din butoane lipsește)
+  const feedback = (f: Feedback) => m.showFlash(f.text, f.kind);
+  const cycleTheme = () => setTheme(theme === "auto" ? "light" : theme === "light" ? "dark" : "auto");
+  const themeLabel = theme === "auto" ? "automată (sistem)" : theme === "light" ? "luminoasă" : "întunecată";
+  const menuItems: MenuItem[] = [
+    { key: "add", label: "Adaugă mașină", hint: "Conectează o mașină nouă prin agent", icon: "M12 5v14M5 12h14", onSelect: () => setAddOpen(true) },
+    ...(install.standalone ? [] : [{ key: "install", label: "Instalează aplicația", hint: "O pui pe ecranul principal, ca pe orice aplicație", icon: ICONS.download, onSelect: () => void promptInstall().then(feedback) }]),
+    { key: "settings", label: "Setări", hint: "Praguri de alertare, parolă, 2FA", icon: ICONS.settings, onSelect: () => settings && setSettingsOpen(true) },
+    { key: "theme", label: `Temă: ${themeLabel}`, hint: "Apasă ca să schimbi", icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18", onSelect: cycleTheme },
+    { key: "help", label: "Ghid rapid", icon: "M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4M12 17.5h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", onSelect: () => setHelpOpen(true) },
+    { key: "logout", label: "Ieșire", icon: ICONS.logout, onSelect: () => void m.logout(), danger: true },
+  ];
+
   const TABS: Array<[Tab, string, number | null]> = [
     ["machines", "Mașini", state ? machines.length : null],
     ["infra", "Infrastructură", null],
@@ -240,42 +257,51 @@ export default function Dashboard() {
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 px-3 pb-10 sm:px-5">
       {/* ── antet ── */}
-      <header className="bg-bg/90 sticky top-0 z-30 -mx-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 backdrop-blur sm:-mx-5 sm:px-5">
-        <div className="bg-accent grid size-9 place-items-center rounded-xl text-white" aria-hidden>
+      <header className="bg-bg/90 sticky top-0 z-30 -mx-3 flex items-center gap-2 px-3 py-3 backdrop-blur sm:-mx-5 sm:flex-wrap sm:gap-x-3 sm:gap-y-2 sm:px-5">
+        <div className="bg-accent grid size-9 shrink-0 place-items-center rounded-xl text-white" aria-hidden>
           <Icon d="M3 4h18v6H3zM3 14h18v6H3zM7 7h.01M7 17h.01" size={18} />
         </div>
-        <div className="mr-auto">
-          <h1 className="m-0 text-[17px] leading-tight font-semibold">Proxmox Monitor</h1>
-          <p className="text-fg3 num m-0 flex items-center gap-1.5 text-[12px]">
+        <div className="mr-auto min-w-0">
+          <h1 className="m-0 truncate text-[17px] leading-tight font-semibold">Proxmox Monitor</h1>
+          <p className="text-fg3 num m-0 flex items-center gap-1.5 text-[12px] whitespace-nowrap">
             <span className="live-dot" style={{ "--c": m.offline ? "var(--crit)" : "var(--ok)" } as CSSProperties} />
             {m.offline ? "Conexiune pierdută — reîncerc…" : state?.lastPollAt ? <>citit <Ago ts={state.lastPollAt} /></> : "se conectează…"}
             {state?.mode === "demo" && <span className="badge" style={{ "--c": "var(--warn)" } as CSSProperties}>DEMO</span>}
             {state?.persistence === "degraded" && <span className="badge" style={{ "--c": "var(--err)" } as CSSProperties} title="Baza de date nu răspunde; datele se păstrează în memorie și se scriu când revine.">fără salvare în DB</span>}
           </p>
         </div>
-        <button className="btn" onClick={() => m.setSound(!m.prefs.sound)} aria-pressed={m.prefs.sound} title="Sunet la alerte de eroare / critice">
+        <button className="btn btn-toggle shrink-0" onClick={() => feedback(m.setSound(!m.prefs.sound))} aria-pressed={m.prefs.sound} aria-label="Sunet la alerte" title="Sunet la alertele de eroare și critice">
           <Icon d={m.prefs.sound ? ICONS.sound : ICONS.mute} /> <span className="hidden sm:inline">Sunet {m.prefs.sound ? "pornit" : "oprit"}</span>
         </button>
-        <button className="btn" onClick={() => void m.setDesktop(!m.prefs.desktop)} aria-pressed={m.prefs.desktop} title="Notificări de browser (funcționează și când tabul e în fundal)">
+        <button className="btn btn-toggle shrink-0" onClick={() => void m.setDesktop(!m.prefs.desktop).then(feedback)} aria-pressed={m.prefs.desktop} aria-label="Notificări" title="Notificări de sistem la alertele de eroare și critice">
           <Icon d={m.prefs.desktop ? ICONS.bell : ICONS.bellOff} /> <span className="hidden sm:inline">Notificări {m.prefs.desktop ? "pornite" : "oprite"}</span>
         </button>
-        <button className="btn" onClick={() => setTheme(theme === "auto" ? "light" : theme === "light" ? "dark" : "auto")} title={`Temă: ${theme === "auto" ? "automată (sistem)" : theme === "light" ? "luminoasă" : "întunecată"} — apasă ca să schimbi`} aria-label="Schimbă tema">
+        <button className="btn hide-mobile" onClick={cycleTheme} title={`Temă: ${themeLabel} — apasă ca să schimbi`} aria-label="Schimbă tema">
           <Icon d={theme === "dark" ? "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" : theme === "light" ? "M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z" : "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18"} />
         </button>
-        <button className="btn" onClick={() => setHelpOpen(true)} title="Ghid rapid">
+        <button className="btn hide-mobile" onClick={() => setHelpOpen(true)} title="Ghid rapid">
           <Icon d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4M12 17.5h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z" /> <span className="hidden sm:inline">Ghid</span>
         </button>
-        <button className="btn btn-primary" onClick={() => setAddOpen(true)} title="Conectează o mașină nouă prin agent">
+        {install.canPrompt && !install.standalone && (
+          <button className="btn hide-mobile" onClick={() => void promptInstall().then(feedback)} title="Instalează aplicația pe acest dispozitiv">
+            <Icon d={ICONS.download} /> <span className="hidden lg:inline">Instalează</span>
+          </button>
+        )}
+        <button className="btn btn-primary hide-mobile" onClick={() => setAddOpen(true)} title="Conectează o mașină nouă prin agent">
           <Icon d="M12 5v14M5 12h14" /> <span className="hidden sm:inline">Adaugă mașină</span>
         </button>
-        <button className="btn" onClick={() => setSettingsOpen(true)} disabled={!settings} title="Setări: praguri de alertare, parolă, 2FA">
+        <button className="btn hide-mobile" onClick={() => setSettingsOpen(true)} disabled={!settings} title="Setări: praguri de alertare, parolă, 2FA">
           <Icon d={ICONS.settings} /> <span className="hidden sm:inline">Setări</span>
         </button>
-        <button className="btn" onClick={() => setSecOpen(true)} title="Securitate cont: 2FA și parolă" aria-label="Securitate cont">
+        <button className="btn hide-mobile" onClick={() => setSecOpen(true)} title="Securitate cont: 2FA și parolă" aria-label="Securitate cont">
           <Icon d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /> <span className="hidden lg:inline">Securitate</span>
         </button>
-        <button className="btn" onClick={() => void m.logout()} title="Deconectare">
+        <button className="btn hide-mobile" onClick={() => void m.logout()} title="Deconectare">
           <Icon d={ICONS.logout} /> <span className="hidden sm:inline">Ieșire</span>
+        </button>
+        {/* telefon: restul acțiunilor sunt în meniu, cu text lângă iconițe */}
+        <button className="btn show-mobile shrink-0" onClick={() => setMenuOpen(true)} aria-label="Meniu" aria-haspopup="dialog">
+          <Icon d="M4 6h16M4 12h16M4 18h16" size={18} />
         </button>
       </header>
 
@@ -313,8 +339,10 @@ export default function Dashboard() {
                   {kpi.unacked > 3 && <li className="text-fg2">+{kpi.unacked - 3} altele</li>}
                 </ul>
               </div>
-              <button className="btn btn-sm" onClick={() => changeTab("alerts")}>Vezi problemele</button>
-              <button className="btn btn-sm" onClick={() => void m.ackAlert("all", true)}>Recunoaște toate</button>
+              <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                <button className="btn btn-sm" onClick={() => changeTab("alerts")}>Vezi problemele</button>
+                <button className="btn btn-sm" onClick={() => void m.ackAlert("all", true)}>Recunoaște toate</button>
+              </div>
             </>
           )}
         </section>
@@ -322,16 +350,18 @@ export default function Dashboard() {
 
       {account && account.persistent && !account.totpEnabled && nag === "1" && (
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-warn/50 bg-warn/10 px-4 py-2.5 text-[13px]">
-          <span className="min-w-0 flex-1"><b>Contul tău nu are autentificare în doi pași.</b> Dacă dashboard-ul e pe internet, activeaz-o: fără ea, doar parola te desparte de controlul tuturor mașinilor.</span>
-          <button className="btn btn-sm btn-primary" onClick={() => setSecOpen(true)}>Activează 2FA</button>
-          <button className="btn btn-sm" onClick={() => setNag("0")}>Mai târziu</button>
+          <span className="w-full min-w-0 sm:w-auto sm:flex-1"><b>Contul tău nu are autentificare în doi pași.</b> Dacă dashboard-ul e pe internet, activeaz-o: fără ea, doar parola te desparte de controlul tuturor mașinilor.</span>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn btn-sm btn-primary" onClick={() => setSecOpen(true)}>Activează 2FA</button>
+            <button className="btn btn-sm" onClick={() => setNag("0")}>Mai târziu</button>
+          </div>
         </div>
       )}
 
       {state?.configError && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5 text-[13px]" style={{ borderColor: "color-mix(in srgb, var(--crit) 55%, transparent)", background: "color-mix(in srgb, var(--crit) 10%, var(--surface))" }}>
           <SevBadge sev="critical" label="Configurare" />
-          <span className="min-w-0 flex-1">{state.configError} Aplicația rulează în modul DEMO până corectezi <code>.env.local</code> și repornești.</span>
+          <span className="min-w-0 flex-1 basis-48">{state.configError} Aplicația rulează în modul DEMO până corectezi <code>.env.local</code> și repornești.</span>
           <button className="btn btn-sm" onClick={() => setHelpOpen(true)}>Vezi ghidul</button>
         </div>
       )}
@@ -339,11 +369,13 @@ export default function Dashboard() {
       {/* ── demo: invitație la conectare ── */}
       {state?.mode === "demo" && onboard === "1" && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-line bg-surface px-4 py-2.5 text-[13px]">
-          <span className="text-fg2 min-w-0 flex-1">Vezi <b className="text-fg">date demo</b>. Adaugă o mașină a ta (un agent mic trimite datele) sau conectează Proxmox ca să monitorizezi lucruri reale.</span>
-          <button className="btn btn-sm btn-primary" onClick={() => setAddOpen(true)}>Adaugă mașina ta</button>
-          <button className="btn btn-sm" onClick={() => setHelpOpen(true)}>Conectare Proxmox</button>
-          <button className="btn btn-sm" onClick={() => void fetch("/api/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "leave" }) }).then(() => refresh())}>Ieși din demo</button>
-          <button className="btn btn-sm" onClick={() => setOnboard("0")} aria-label="Ascunde">Ascunde</button>
+          <span className="text-fg2 w-full min-w-0 sm:w-auto sm:flex-1">Vezi <b className="text-fg">date demo</b>. Adaugă o mașină a ta (un agent mic trimite datele) sau conectează Proxmox ca să monitorizezi lucruri reale.</span>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn btn-sm btn-primary" onClick={() => setAddOpen(true)}>Adaugă mașina ta</button>
+            <button className="btn btn-sm" onClick={() => setHelpOpen(true)}>Conectare Proxmox</button>
+            <button className="btn btn-sm" onClick={() => void fetch("/api/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "leave" }) }).then(() => refresh())}>Ieși din demo</button>
+            <button className="btn btn-sm" onClick={() => setOnboard("0")} aria-label="Ascunde">Ascunde</button>
+          </div>
         </div>
       )}
 
@@ -501,6 +533,7 @@ export default function Dashboard() {
         />
       )}
 
+      {menuOpen && <MobileMenu items={menuItems} onClose={() => setMenuOpen(false)} />}
       {secOpen && <SecurityDialog account={account} onChanged={reloadAccount} onClose={() => setSecOpen(false)} />}
       {addOpen && <AddMachineDialog demo={state?.mode === "demo"} onClose={() => setAddOpen(false)} onOpenMachine={open} />}
       {helpOpen && <HelpDialog demo={state?.mode === "demo"} onClose={() => setHelpOpen(false)} />}
