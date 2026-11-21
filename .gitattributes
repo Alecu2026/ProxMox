@@ -1,0 +1,2 @@
+# scripturile shell trebuie să rămână cu LF (altfel bash pe Linux dă „: command not found”)
+*.sh text eol=lf

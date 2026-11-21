@@ -1,0 +1,44 @@
+# Exemplu nginx în fața Proxmox Monitor (HTTPS obligatoriu: cookie-ul de sesiune e Secure; agenții din VM-uri trimit token-uri prin HTTPS).
+# Domeniu: proxmox.dns.scada.md  →  aplicația locală de pe portul 3007 (= PORT din .env.local; implicit în ecosystem.config.js).
+#
+# Pași (pe server, ca root):
+#   1. DNS: înregistrare A  proxmox.dns.scada.md  →  IP-ul public al serverului
+#   2. cp deploy/nginx.conf.example /etc/nginx/sites-available/proxmox.dns.scada.md   (apoi ln -s în sites-enabled)
+#   3. certificat:  certbot --nginx -d proxmox.dns.scada.md      (adaugă singur blocul ssl_certificate)
+#   4. nginx -t && systemctl reload nginx
+server {
+    listen 80;
+    server_name proxmox.dns.scada.md;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name proxmox.dns.scada.md;
+    # ssl_certificate / ssl_certificate_key (ex. certbot)
+
+    client_max_body_size 2m;           # rapoartele agenților sunt mici
+
+    # Agenții țin o cerere deschisă (long-poll) până la ~60 s ca să primească comenzile imediat: fără buffering și cu timeout mai mare.
+    location /api/agent/ {
+        proxy_pass http://127.0.0.1:3007;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;     # NU $proxy_add_x_forwarded_for: aplicația ia primul IP din listă pentru limitarea cererilor
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:3007;   # = PORT din .env.local
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;     # vezi mai sus: împiedică falsificarea IP-ului (rate limiting la login/2FA)
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }
+}

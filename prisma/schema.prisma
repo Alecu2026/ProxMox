@@ -1,0 +1,97 @@
+// MongoDB prin Prisma. Toate colecțiile au prefixul "pvmon_" (aplicația nu atinge alte colecții din baza de date).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model PvUser {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  email     String   @unique
+  hash      String
+  createdAt DateTime @default(now())
+
+  // 2FA (TOTP). Câmpuri opționale: documentele existente (fără ele) rămân valide.
+  totpEnabled    Boolean?
+  totpSecretEnc  String? // secretul TOTP, criptat cu AUTH_SECRET
+  totpPendingEnc String? // secret generat la „Activează 2FA”, încă neconfirmat
+  totpLastStep   Int? // ultimul pas de 30 s folosit (un cod nu poate fi refolosit)
+  recoveryHashes String? // hash-uri SHA-256 ale codurilor de recuperare, separate prin rând nou
+  tokenVersion   Int? // se schimbă la schimbarea parolei / dezactivarea 2FA: invalidează sesiunile vechi
+
+  @@map("pvmon_users")
+}
+
+/// Jurnalul de evenimente (alerte, rezolvări, schimbări de stare, task-uri Proxmox)
+model PvEvent {
+  id         String  @id @default(auto()) @map("_id") @db.ObjectId
+  seq        Float   @unique
+  ts         Float
+  entityId   String
+  entityName String
+  type       String
+  severity   String
+  rule       String
+  message    String
+  detail     String?
+  value      Float?
+
+  @@index([entityId, seq])
+  @@map("pvmon_events")
+}
+
+/// Incidente salvate (erori / critice) — rămân după „Șterge jurnalul”
+model PvIncident {
+  id             String  @id @map("_id")
+  key            String?
+  entityId       String
+  entityName     String
+  rule           String
+  severity       String
+  message        String
+  detail         String?
+  firstSeen      Float
+  lastSeen       Float
+  occurrences    Int
+  resolvedAt     Float?
+  acknowledged   Boolean
+  acknowledgedAt Float?
+  source         String
+
+  @@index([lastSeen])
+  @@map("pvmon_incidents")
+}
+
+/// Stare internă: meta per resursă ("ent:..."), alerte active ("alert:..."), task-uri văzute ("seen-tasks")
+model PvMeta {
+  id   String @id @map("_id")
+  data Json
+
+  @@map("pvmon_meta")
+}
+
+model PvSettings {
+  id   String @id @map("_id")
+  data Json
+
+  @@map("pvmon_settings")
+}
+
+/// Mașini cu agent (push): agentul trimite date și primește comenzi semnate. Tokenul se păstrează doar ca hash,
+/// cheia de semnare a comenzilor criptată cu AUTH_SECRET.
+model PvAgent {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  seq          Int      @unique
+  name         String
+  tokenHash    String   @unique
+  signKeyEnc   String
+  reported     Boolean  @default(false)
+  createdBy    String?
+  createdAt    DateTime @default(now())
+
+  @@map("pvmon_agents")
+}
