@@ -42,3 +42,6 @@ next-env.d.ts
 
 # exemplu de configurare (fără secrete)
 !.env.example
+
+# loguri pm2 / deploy (pe server)
+/logs/
