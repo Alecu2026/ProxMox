@@ -60,6 +60,7 @@ interface PdmRemote {
 const TYPES: Record<string, RawResource["type"]> = { "pve-node": "node", "pve-qemu": "qemu", "pve-lxc": "lxc", "pve-storage": "storage" };
 const LIST_TTL = 8_000;
 const TASKS_TTL = 30_000;
+const NODE_TTL = 60_000;
 const TICKET_TTL = 60 * 60_000; // biletul PDM expiră după 2 ore
 const TOKEN_RETRY = 5 * 60_000; // cât timp folosim contul înainte să mai încercăm tokenul
 
@@ -177,6 +178,23 @@ export class PdmStatusSource extends PdmBase {
 
 export class PdmRemoteSource extends PdmBase {
   private taskCache: { at: number; data: RawTask[] } = { at: 0, data: [] };
+  private rootfs = new Map<string, { at: number; disk?: number; maxdisk?: number }>();
+
+  /** Discul de sistem al nodului (lista de resurse nu îl conține). La unele servere PDM primește răspuns gol: rămâne necunoscut. */
+  private async nodeDisk(node: string): Promise<{ disk?: number; maxdisk?: number }> {
+    const hit = this.rootfs.get(node);
+    if (hit && Date.now() - hit.at < NODE_TTL) return hit;
+    let next: { at: number; disk?: number; maxdisk?: number } = { at: Date.now() };
+    try {
+      const st = await this.hub.get<{ rootfs?: { used?: number; total?: number } }>(`/pve/remotes/${encodeURIComponent(this.remote)}/nodes/${encodeURIComponent(node)}/status`);
+      next = { at: Date.now(), disk: st.rootfs?.used, maxdisk: st.rootfs?.total };
+    } catch {
+      /* reîncercăm după expirare */
+    }
+    this.rootfs.set(node, next);
+    return next;
+  }
+
   constructor(hub: PdmHub, private remote: string, name: string) {
     super(hub, `dc-${remote.replace(/[^\w-]/g, "_")}`, name);
   }
@@ -185,6 +203,7 @@ export class PdmRemoteSource extends PdmBase {
     const r = (await this.hub.list()).find((x) => x.remote === this.remote);
     if (!r) throw new Error("Serverul nu mai există în Datacenter Manager");
     if (r.error) throw new Error(r.error);
+    const disks = new Map(await Promise.all(r.resources.filter((x) => x.type === "pve-node" && x.status === "online").map(async (x) => [x.node, await this.nodeDisk(x.node)] as const)));
     return r.resources.flatMap((x): RawResource[] => {
       const type = TYPES[x.type];
       if (!type) return [];
@@ -201,8 +220,8 @@ export class PdmRemoteSource extends PdmBase {
         maxcpu: x.maxcpu,
         mem: x.mem,
         maxmem: x.maxmem,
-        disk: x.disk,
-        maxdisk: x.maxdisk,
+        disk: type === "node" ? disks.get(x.node)?.disk : x.disk,
+        maxdisk: type === "node" ? disks.get(x.node)?.maxdisk : x.maxdisk,
         uptime: x.uptime,
       }];
     });

@@ -161,7 +161,7 @@ export function DetailDrawer({
                 <section className="card grid gap-4 p-4 md:grid-cols-3" aria-label="Utilizare curentă">
                   {hasCpuMem && <Meter label="CPU" pct={e.cpu} t={settings.cpu} />}
                   {hasCpuMem && <Meter label="RAM" pct={e.memPct} t={settings.mem} extra={e.memTotal ? `${fmtBytes(e.memUsed)} / ${fmtBytes(e.memTotal)}` : undefined} />}
-                  <Meter label={e.kind === "qemu" ? "Disc (max. partiție)" : "Disc"} pct={e.diskPct} t={settings.disk} ticks extra={e.diskTotal ? `${fmtBytes(e.diskUsed)} / ${fmtBytes(e.diskTotal)}` : undefined} />
+                  <Meter label={e.kind === "qemu" ? "Disc (max. partiție)" : "Disc"} pct={e.diskPct} t={settings.disk} ticks extra={e.diskTotal && e.diskUsed == null ? `${fmtBytes(e.diskTotal)} alocat` : e.diskTotal ? `${fmtBytes(e.diskUsed)} / ${fmtBytes(e.diskTotal)}` : undefined} />
                   {isGuest && (
                     <div className="text-fg2 num col-span-full flex flex-wrap gap-x-6 gap-y-1 text-[12.5px]">
                       <span>Rețea ↓ {fmtRate(e.netInRate)}</span><span>Rețea ↑ {fmtRate(e.netOutRate)}</span>

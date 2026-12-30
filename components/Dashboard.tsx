@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { fmtDuration } from "@/lib/format";
+import { fmtBytes, fmtDuration } from "@/lib/format";
 import { SEV_RANK, type ActiveAlert, type EntitySummary, type Settings } from "@/lib/types";
 import { AddMachineDialog, AgentsPanel } from "./AddMachine";
 import { SecurityDialog } from "./Security";
@@ -58,7 +58,7 @@ const MachineCard = memo(function MachineCard({ e, s, alert, onOpen }: { e: Enti
       <div className="flex flex-col gap-2">
         <Meter label="CPU" pct={e.cpu} t={s.cpu} />
         <Meter label="RAM" pct={e.memPct} t={s.mem} />
-        <Meter label={e.kind === "qemu" && e.agent !== "ok" && e.status === "running" ? "Disc (fără agent)" : "Disc"} pct={e.diskPct} t={s.disk} ticks />
+        <Meter label={e.kind === "qemu" && e.agent !== "ok" && e.status === "running" ? (e.diskTotal ? `Disc · ${fmtBytes(e.diskTotal)} alocat` : "Disc (fără agent)") : "Disc"} pct={e.diskPct} t={s.disk} ticks />
       </div>
 
       <div className="text-fg3 num flex items-center gap-2 text-[11.5px]">

@@ -509,7 +509,8 @@ async function pollServer(src: DataSource) {
         e.diskUsed = w.used;
         e.diskTotal = w.total;
       } else if (running) {
-        e.diskPct = e.diskUsed = e.diskTotal = null;
+        e.diskPct = e.diskUsed = null;
+        e.diskTotal = r.maxdisk || null; // fără guest agent: știm doar mărimea discului alocat
       }
     } else if (running) {
       e.diskUsed = r.disk ?? null;
