@@ -146,3 +146,23 @@ Dashboard-ul se poate instala ca aplicație: pe Android din meniul ⋮ → „In
 - Notificările: pe telefon merg doar prin service worker și doar pe **HTTPS**; pe iPhone doar din aplicația instalată (iOS 16.4+). Butonul de notificări arată starea reală (pornit doar dacă browserul permite) și spune ce trebuie făcut când nu merge.
 - Notificările apar cât timp aplicația e pornită sau rămâne deschisă în fundal; pentru alerte când telefonul e blocat folosește Telegram / webhook (`TELEGRAM_BOT_TOKEN`, `ALERT_WEBHOOK_URL`).
 - Pe ecrane mici antetul are doar sunet, notificări și **Meniu** (cu restul acțiunilor, scris, nu doar iconițe); ținte tactile de minimum 42 px.
+
+## Proxmox Datacenter Manager (toate serverele dintr-un loc)
+
+Dacă ai [Datacenter Manager](https://pdm.proxmox.com/), aplicația citește din el toate serverele adăugate acolo (**doar citire**); fiecare apare separat în dashboard, iar cele noi apar singure.
+
+```
+PDM_URL=https://datacenter.exemplu.md
+PDM_TOKEN_ID=utilizator@pam!readonly
+PDM_TOKEN_SECRET=...
+PDM_EXCLUDE=nume-remote          # remote-uri ignorate, de ex. cele conectate deja direct prin PROXMOX_SERVERS
+```
+
+- Tokenul are drepturi separate de utilizator: în PDM, **Access Control → Permissions → Add → API Token**, calea `/`, rolul **Auditor**.
+- `PDM_USERNAME` / `PDM_PASSWORD` sunt o rezervă pentru cazul în care tokenul nu are drepturi.
+- PDM nu expune QEMU guest agent: pentru VM-urile citite așa **nu se vede ocuparea discului din interior** (nodurile și storage-ul da). Pentru partiții, adaugă serverul și direct, în `PROXMOX_SERVERS`.
+
+## Notificări pe telefon (Web Push)
+
+Butonul **Notificări** abonează dispozitivul; serverul trimite alertele și când aplicația e închisă. Cheile VAPID se generează singure (în `pvmon_settings`), dispozitivele sunt în `pvmon_push`.
+Se trimit alertele de la `NOTIFY_MIN_LEVEL` în sus (implicit `error`); aceeași problemă nu sună din nou timp de o oră decât dacă se agravează, iar mai multe alerte deodată vin grupate. Pe iPhone, aplicația trebuie adăugată întâi pe ecranul principal.

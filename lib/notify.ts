@@ -1,4 +1,5 @@
 import "server-only";
+import { notifyPush } from "./push";
 import { SEV_RANK, type LogEvent, type Severity } from "./types";
 
 /**
@@ -10,6 +11,7 @@ import { SEV_RANK, type LogEvent, type Severity } from "./types";
 const ICON: Record<Severity, string> = { info: "ℹ️", warning: "⚠️", error: "🟠", critical: "🔴" };
 
 export function notifyExternal(ev: LogEvent, importantResolved = false): void {
+  notifyPush(ev, importantResolved);
   const webhook = process.env.ALERT_WEBHOOK_URL;
   const tgToken = process.env.TELEGRAM_BOT_TOKEN;
   const tgChat = process.env.TELEGRAM_CHAT_ID;

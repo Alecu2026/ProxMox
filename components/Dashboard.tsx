@@ -219,7 +219,7 @@ export default function Dashboard() {
     return { running, stopped, total: machines.length, crit: c("critical"), err: c("error"), warn: c("warning"), unacked: un.length, nodesOn: nodes.filter((n) => n.status === "online").length, nodes: nodes.length };
   }, [machines, state?.alerts, state?.entities]);
 
-  const realServers = useMemo(() => state?.servers.filter((x) => x.kind !== "agent") ?? [], [state?.servers]);
+  const realServers = useMemo(() => state?.servers.filter((x) => x.kind !== "agent" && x.id !== "dc") ?? [], [state?.servers]);
   const agentMachines = useMemo(() => state?.entities.filter((e) => e.source === "agent" && e.kind === "qemu") ?? [], [state?.entities]);
 
   const alertByEntity = useMemo(() => {
@@ -411,7 +411,7 @@ export default function Dashboard() {
 
       {/* ── conținut ── */}
       {!state || !settings ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-[200px]" />)}
         </div>
       ) : (
@@ -470,7 +470,7 @@ export default function Dashboard() {
               ) : filtered.length === 0 ? (
                 <div className="card"><Empty>Nicio mașină nu corespunde filtrelor.</Empty></div>
               ) : view === "cards" ? (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                   {filtered.map((e) => <MachineCard key={e.id} e={e} s={settings} alert={alertByEntity.get(e.id)} onOpen={open} />)}
                 </div>
               ) : (

@@ -133,3 +133,42 @@ export async function showSystemNotification(title: string, body: string, opts: 
     return false;
   }
 }
+
+/* ── Web Push: notificări și cu aplicația închisă ── */
+
+const pushRegistration = async () => ("serviceWorker" in navigator && "PushManager" in window ? await navigator.serviceWorker.getRegistration() : undefined);
+const b64ToBytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+export async function hasPush(): Promise<boolean> {
+  try {
+    return !!(await (await pushRegistration())?.pushManager.getSubscription());
+  } catch {
+    return false;
+  }
+}
+
+/** Abonează dispozitivul la notificările trimise de server. false = indisponibil (rămân cele din pagina deschisă). */
+export async function subscribePush(test = false): Promise<boolean> {
+  try {
+    const reg = await pushRegistration();
+    if (!reg) return false;
+    const { publicKey } = (await (await fetch("/api/push", { cache: "no-store" })).json()) as { publicKey: string | null };
+    if (!publicKey) return false;
+    const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) }));
+    const res = await fetch("/api/push", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subscription: sub.toJSON(), test }) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function unsubscribePush(): Promise<void> {
+  try {
+    const sub = await (await pushRegistration())?.pushManager.getSubscription();
+    if (!sub) return;
+    await fetch("/api/push", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) });
+    await sub.unsubscribe();
+  } catch {
+    /* la următoarea trimitere serverul șterge abonamentele moarte */
+  }
+}

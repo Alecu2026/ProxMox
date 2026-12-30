@@ -81,6 +81,18 @@ model PvSettings {
   @@map("pvmon_settings")
 }
 
+/// Dispozitivele abonate la notificări (Web Push); _id = sha256(endpoint)
+model PvPush {
+  id        String   @id @map("_id")
+  endpoint  String
+  p256dh    String
+  auth      String
+  email     String
+  createdAt DateTime @default(now())
+
+  @@map("pvmon_push")
+}
+
 /// Mașini cu agent (push): agentul trimite date și primește comenzi semnate. Tokenul se păstrează doar ca hash,
 /// cheia de semnare a comenzilor criptată cu AUTH_SECRET.
 model PvAgent {

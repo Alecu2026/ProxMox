@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { ExecOutcome, PowerAction } from "@/lib/maintenance";
 import type { AccountStatus } from "@/lib/accounts-types";
 import { SEV_RANK, type ActiveAlert, type AgentRecord, type Incident, type LogEvent, type ProblemsResponse, type Settings, type StateResponse } from "@/lib/types";
-import { notifSupport, showSystemNotification, useNotifPermission } from "./pwa";
+import { hasPush, notifSupport, showSystemNotification, subscribePush, unsubscribePush, useNotifPermission } from "./pwa";
 
 /** Mesaj scurt pentru utilizator după o apăsare pe un buton de tip comutator. */
 export interface Feedback {
@@ -136,9 +136,12 @@ export function useMonitor() {
       const worst = loud.some((e) => e.severity === "critical") ? "critical" : "error";
       if (lsGet("pvmon.sound") === "1") beep(worst);
       if (lsGet("pvmon.desktop") === "1" && typeof Notification !== "undefined" && Notification.permission === "granted") {
-        for (const e of loud.slice(0, 3)) {
-          void showSystemNotification(`${e.severity === "critical" ? "🔴" : "🟠"} ${e.entityName}`, e.message, { tag: `pvmon-${e.entityId}-${e.rule}`, url: `/#vm=${encodeURIComponent(e.entityId)}` });
-        }
+        void hasPush().then((push) => {
+          if (push) return; // le trimite deja serverul; aici ar fi dublate
+          for (const e of loud.slice(0, 3)) {
+            void showSystemNotification(`${e.severity === "critical" ? "🔴" : "🟠"} ${e.entityName}`, e.message, { tag: `pvmon-${e.entityId}-${e.rule}`, url: `/#vm=${encodeURIComponent(e.entityId)}` });
+          }
+        });
       }
     }
   }, []);
@@ -220,6 +223,7 @@ export function useMonitor() {
   const setDesktop = useCallback(async (on: boolean): Promise<Feedback> => {
     if (!on) {
       setPref("pvmon.desktop", "0");
+      await unsubscribePush();
       return { text: "Notificările sunt oprite.", kind: "ok" };
     }
     const sup = notifSupport();
@@ -230,9 +234,15 @@ export function useMonitor() {
     const result = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
     if (result !== "granted") return { text: "Nu ai permis notificările, deci rămân oprite.", kind: "error" };
     setPref("pvmon.desktop", "1");
+    if (await subscribePush(true)) return { text: "Notificările sunt pornite, și cu aplicația închisă. Ți-am trimis una de test.", kind: "ok" };
     const shown = await showSystemNotification("Notificările funcționează", "Primești alerte de eroare și critice. Aceasta e doar o notificare de test.", { tag: "pvmon-test" });
     return shown ? { text: "Notificările sunt pornite. Ți-am trimis una de test.", kind: "ok" } : { text: "Notificările sunt pornite, dar telefonul nu a afișat cea de test. Verifică setările de notificări ale aplicației.", kind: "error" };
   }, []);
+
+  // reabonare tăcută (după o nouă autentificare sau dacă browserul a schimbat abonamentul)
+  useEffect(() => {
+    if (prefs.desktop) void subscribePush();
+  }, [prefs.desktop]);
 
   /* ── acțiuni cu update optimist (UI instant, serverul confirmă în fundal) ── */
   const patchAlerts = (alerts: ActiveAlert[], match: (a: ActiveAlert) => boolean, ack: boolean) => alerts.map((a) => (match(a) ? { ...a, acknowledged: ack } : a));
@@ -331,6 +341,7 @@ export function useMonitor() {
   );
 
   const logout = useCallback(async () => {
+    await unsubscribePush();
     await post("/api/auth/logout", {}).catch(() => null);
     window.location.replace("/login");
   }, []);

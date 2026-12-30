@@ -7,7 +7,7 @@
  *
  * NU ține în cache paginile și NICIODATĂ /api/*: datele de monitorizare trebuie să fie mereu cele de acum.
  */
-const VERSION = "pvmon-v1";
+const VERSION = "pvmon-v2";
 const STATIC_CACHE = `${VERSION}-static`;
 const PRECACHE = ["/offline.html", "/icons/icon-192.png"];
 
@@ -51,6 +51,26 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+// notificare trimisă de server (Web Push): ajunge și când aplicația e închisă
+self.addEventListener("push", (event) => {
+  let d = {};
+  try {
+    d = event.data ? event.data.json() : {};
+  } catch {
+    d = { body: event.data.text() };
+  }
+  event.waitUntil(
+    self.registration.showNotification(d.title || "Proxmox Monitor", {
+      body: d.body || "",
+      tag: d.tag,
+      renotify: !!d.tag,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/badge-96.png",
+      data: { url: d.url || "/" },
+    }),
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {

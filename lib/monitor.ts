@@ -3,6 +3,7 @@ import { buildCommand, MAINTENANCE_BY_KEY, MAX_CUSTOM_COMMAND, POWER_LABEL, type
 import { AgentSource } from "./agentSource";
 import { ensureAgentsLoaded, getAgent, hasAgents, takeNewLogs } from "./agents";
 import { MockSource } from "./mock";
+import { loadPdmConfig, PdmHub, PdmRemoteSource, PdmStatusSource } from "./pdm";
 import { loadServerConfigs, PveSource } from "./proxmox";
 import type { DataSource, RawResource, RawTask } from "./sources";
 import { fmtBytes } from "./format";
@@ -22,6 +23,7 @@ interface MonitorState {
   orphanChecked: Set<string>;
   kick: ((ms: number) => void) | null;
   modeDecided: boolean;
+  pdm?: PdmHub | null;
 }
 const g = globalThis as unknown as { __pvmonMonitor?: MonitorState };
 const M = (g.__pvmonMonitor ??= { started: false, timer: null, running: false, sources: [], ticks: 0, orphanChecked: new Set(), kick: null, modeDecided: false });
@@ -36,10 +38,12 @@ export function startMonitor(): void {
   const cfgs = loaded.servers;
   s.configError = loaded.error;
   // Proxmox (dacă e configurat) + agenți (mereu). Datele DEMO se adaugă la primul tick doar dacă nu există nimic real.
-  M.sources = [...cfgs.map((c) => new PveSource(c)), new AgentSource()];
-  s.mode = cfgs.length ? "live" : "demo"; // provizoriu; se stabilește definitiv la primul tick (după ce aflăm dacă există agenți)
+  const pdmCfg = process.env.DEMO_MODE === "true" ? null : loadPdmConfig();
+  M.pdm = pdmCfg ? new PdmHub(pdmCfg) : null;
+  M.sources = [...cfgs.map((c) => new PveSource(c)), ...(M.pdm ? [new PdmStatusSource(M.pdm)] : []), new AgentSource()];
+  s.mode = cfgs.length || M.pdm ? "live" : "demo"; // provizoriu; se stabilește definitiv la primul tick (după ce aflăm dacă există agenți)
   const secs = Number(process.env.POLL_INTERVAL_SECONDS);
-  s.pollIntervalMs = Math.max(3, Number.isFinite(secs) && secs > 0 ? secs : cfgs.length ? 10 : 5) * 1000;
+  s.pollIntervalMs = Math.max(3, Number.isFinite(secs) && secs > 0 ? secs : cfgs.length || M.pdm ? 10 : 5) * 1000;
   M.sources.forEach(registerSource);
   const loop = async () => {
     try {
@@ -115,12 +119,27 @@ export function leaveDemo(): void {
   touch();
 }
 
+/** Fiecare server din Datacenter Manager devine o sursă; cele adăugate ulterior acolo apar singure. */
+async function syncPdm() {
+  if (!M.pdm) return;
+  const remotes = await M.pdm.remoteIds().catch(() => null);
+  if (!remotes) return; // eroarea e raportată de PdmStatusSource
+  const names = new Set(M.sources.filter((x) => x.kind === "proxmox").map((x) => x.name));
+  for (const remote of remotes) {
+    const src = new PdmRemoteSource(M.pdm, remote, names.has(remote) ? `${remote} (DC)` : remote);
+    if (M.sources.some((x) => x.id === src.id)) continue;
+    M.sources.push(src);
+    registerSource(src);
+  }
+}
+
 async function tick() {
   if (M.running) return;
   M.running = true;
   try {
     const s = store();
     await Promise.race([ensureHydrated(), new Promise((r) => setTimeout(r, 12000))]);
+    await syncPdm();
     if (!M.modeDecided) await decideMode();
     await Promise.all(M.sources.map((src) => pollServer(src)));
     if (M.ticks === 0 && s.hydrated) dropForeignAlerts();
@@ -461,7 +480,7 @@ async function pollServer(src: DataSource) {
     if (running) {
       const prev = rt.prev;
       const cur = { t: now, netin: r.netin ?? 0, netout: r.netout ?? 0, diskread: r.diskread ?? 0, diskwrite: r.diskwrite ?? 0 };
-      if (prev && now > prev.t) {
+      if (prev && now > prev.t && r.netin !== undefined) { // prin Datacenter Manager nu avem contoare de trafic
         const dt = (now - prev.t) / 1000;
         const rate = (a: number, b: number) => (a >= b ? (a - b) / dt : 0);
         e.netInRate = rate(cur.netin, prev.netin);
